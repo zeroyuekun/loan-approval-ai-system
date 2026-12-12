@@ -23,7 +23,7 @@ cloudpickle==3.1.2
 colorlog==6.10.1
 cryptography==50.0.0
 distro==1.9.0
-django[argon2]==5.2.17
+django[argon2]==5.2.20
 django-celery-results==2.6.0
 django-cors-headers==4.9.0
 django-csp==4.0
