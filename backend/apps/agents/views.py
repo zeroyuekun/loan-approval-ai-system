@@ -2,7 +2,6 @@ import logging
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import OuterRef, Subquery
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -13,6 +12,7 @@ from apps.accounts.permissions import IsAdminOrOfficer
 from apps.accounts.policy import is_staff_role
 from apps.agents.models import AgentRun
 from apps.agents.serializers import agent_run_serializer_class
+from apps.agents.services import review_case
 from apps.agents.services.human_review_actions import (
     HUMAN_REVIEW_ACTIONS,
     ReviewConflict,
@@ -55,23 +55,12 @@ class AgentRunListView(APIView):
         if status_filter and status_filter in dict(AgentRun.Status.choices):
             queryset = queryset.filter(status=status_filter)
 
-            # For escalated runs, only show ones with actual bias flags
-            # and deduplicate by application_id — keep only the most recent
-            # run per application so reviewers see one row each.
+            # The bias review queue: one row per open review case, and only
+            # cases with a flagged bias report. A stale escalated run on an
+            # application a later run decided is not a case a reviewer can act on.
             if status_filter == "escalated":
-                queryset = queryset.filter(
-                    bias_reports__flagged=True,
-                )
-                latest_per_app = (
-                    AgentRun.objects.filter(
-                        status=AgentRun.Status.ESCALATED,
-                        bias_reports__flagged=True,
-                        application_id=OuterRef("application_id"),
-                    )
-                    .order_by("-created_at")
-                    .values("id")[:1]
-                )
-                queryset = queryset.filter(id=Subquery(latest_per_app)).distinct()
+                bias_cases = review_case.open_case_runs().filter(bias_reports__flagged=True).values("id")
+                queryset = queryset.filter(id__in=bias_cases)
 
         # Simple pagination (clamped to max 100)
         page, page_size = page_params(request)
@@ -190,32 +179,20 @@ class BatchOrchestrateView(APIView):
         recheck = request.query_params.get("recheck", "").lower() == "true"
 
         if recheck:
-            # Re-run applications waiting in the review queue: REVIEW with an
-            # ESCALATED latest run. A REVIEW application whose run a reviewer has
-            # claimed (RUNNING) is being resumed and is left alone.
-            # Stuck-PROCESSING recovery is out of scope here; that belongs in a
-            # dedicated dead-letter / recovery task.
-            reviewable_qs = (
-                LoanApplication.objects.filter(status=LoanApplication.Status.REVIEW)
-                .annotate(latest_run_status=AgentRun.objects.latest_status_subquery())
-                .filter(latest_run_status=AgentRun.Status.ESCALATED)
-                .order_by("created_at")
-            )
+            # Re-run the open review cases. A claimed case is being resumed and
+            # is left alone. Stuck-PROCESSING recovery is out of scope here;
+            # that belongs in a dedicated dead-letter / recovery task.
+            reviewable_qs = review_case.open_case_applications().order_by("created_at")
             total_eligible = reviewable_qs.count()
             pending_ids = []
             for app_id in reviewable_qs.values_list("id", flat=True)[:BATCH_ORCHESTRATE_MAX]:
-                # Same lock order as the review action (run, then application),
-                # and re-checked under the locks: a reviewer may have claimed
-                # the run since the query above.
+                # Re-checked under the locks: a reviewer may have claimed the
+                # case since the query above.
                 with transaction.atomic():
-                    run = AgentRun.objects.select_for_update().latest_for(app_id)
-                    app = (
-                        LoanApplication.objects.select_for_update()
-                        .filter(pk=app_id, status=LoanApplication.Status.REVIEW)
-                        .first()
-                    )
-                    if run is None or run.status != AgentRun.Status.ESCALATED or app is None:
+                    case = review_case.lock_open_case(app_id)
+                    if case is None:
                         continue
+                    _run, app = case
                     try:
                         app.transition_to(
                             "pending",
