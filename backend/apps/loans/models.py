@@ -427,7 +427,7 @@ class LoanApplication(SoftDeleteModel):
 
     # Valid state transitions — any transition not listed here is illegal
     ALLOWED_TRANSITIONS: dict[str, list[str]] = {
-        "pending": ["processing", "denied"],
+        "pending": ["processing", "denied", "queue_failed"],  # queue_failed = pipeline dispatch failed
         "processing": ["approved", "denied", "review", "pending"],  # pending = prediction failure rollback
         "review": ["approved", "denied", "processing", "pending"],  # pending = regenerate, processing = retry
         "approved": ["processing"],  # allow pipeline re-run
@@ -464,6 +464,22 @@ class LoanApplication(SoftDeleteModel):
                 **(details or {}),
             },
         )
+
+    def mark_queue_failed(self, *, source, user=None) -> bool:
+        """Move this application from PENDING to QUEUE_FAILED after its pipeline dispatch failed.
+
+        Guarded: only an application still waiting in PENDING moves. A dispatch
+        that raised may still have reached the worker, and a run that already
+        moved the application on must not be undone. Returns whether this call
+        moved it.
+        """
+        with transaction.atomic():
+            locked = type(self).objects.select_for_update().filter(pk=self.pk, status=self.Status.PENDING).first()
+            if locked is None:
+                return False
+            locked.transition_to(self.Status.QUEUE_FAILED, user=user, details={"source": source})
+        self.status, self.updated_at = locked.status, locked.updated_at
+        return True
 
     def release_queue_failed(self, *, source, user=None) -> bool:
         """Move this application from QUEUE_FAILED back to PENDING and drop its outbox row.

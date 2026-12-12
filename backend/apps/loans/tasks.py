@@ -12,14 +12,15 @@ def dispatch_pipeline_or_queue_failed(application, *, source: str) -> None:
     Registered via ``transaction.on_commit`` by both the API (``perform_create``)
     and the Django admin, so it must never raise: there is no recovery path
     after the response. On a broker failure the application is recorded in
-    PipelineDispatchOutbox (drained by ``retry_failed_dispatches``) and flipped
-    to QUEUE_FAILED so the dashboard surfaces it. The outbox write and the
-    status flip each get their own try/except so a failure in one (e.g. a DB
-    lock on the outbox table) doesn't prevent the other.
+    PipelineDispatchOutbox (drained by ``retry_failed_dispatches``) and, if it
+    is still PENDING, moved to QUEUE_FAILED (an audited transition) so the
+    dashboard surfaces it. The outbox write and the status move each get their
+    own try/except so a failure in one (e.g. a DB lock on the outbox table)
+    doesn't prevent the other.
     """
     # Call-time import: tests patch apps.agents.tasks.orchestrate_pipeline_task.
     from apps.agents.tasks import orchestrate_pipeline_task
-    from apps.loans.models import LoanApplication, PipelineDispatchOutbox
+    from apps.loans.models import PipelineDispatchOutbox
 
     try:
         orchestrate_pipeline_task.delay(str(application.pk))
@@ -39,7 +40,8 @@ def dispatch_pipeline_or_queue_failed(application, *, source: str) -> None:
     except Exception as outbox_exc:
         logger.exception("Failed to record PipelineDispatchOutbox row for %s: %s", application.pk, outbox_exc)
     try:
-        LoanApplication.objects.filter(pk=application.pk).update(status=LoanApplication.Status.QUEUE_FAILED)
+        if not application.mark_queue_failed(source=source):
+            logger.warning("Application %s left PENDING before its dispatch failure was recorded", application.pk)
     except Exception as status_exc:
         logger.exception("Failed to flip status to QUEUE_FAILED for %s: %s", application.pk, status_exc)
 

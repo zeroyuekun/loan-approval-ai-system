@@ -324,6 +324,65 @@ def test_resume_reescalates_a_severe_email(escalated_agent_run, resume_mocks):
     resume_mocks["send"].assert_not_called()
 
 
+def _move_application_during_check(application, status):
+    """A bias-check side effect that moves the application, as a concurrent writer would."""
+    from apps.loans.models import LoanApplication
+
+    def analyze(*args, **kwargs):
+        LoanApplication.objects.filter(pk=application.pk).update(status=status)
+        return _bias(60)
+
+    return analyze
+
+
+@CACHE_OVERRIDE
+@override_settings(BIAS_THRESHOLD_REVIEW=60)
+@pytest.mark.django_db
+def test_resume_reescalation_back_to_review_is_audited(escalated_agent_run, resume_mocks):
+    """Putting the application back in review goes through transition_to, so it is validated and audited."""
+    _approved_resume_email(escalated_agent_run, resume_mocks)
+    from apps.agents.services.orchestrator import PipelineOrchestrator
+    from apps.loans.models import AuditLog
+
+    application = escalated_agent_run.application
+    with patch(f"{HUMAN_REVIEW}.BiasDetector") as bd:
+        bd.return_value.analyze.side_effect = _move_application_during_check(application, "processing")
+        run = PipelineOrchestrator().resume_after_review(escalated_agent_run.pk)
+
+    assert run.status == "escalated"
+    application.refresh_from_db()
+    assert application.status == "review"
+    audit = AuditLog.objects.filter(
+        action="status_transition", resource_id=str(application.pk), details__to_status="review"
+    )
+    assert audit.count() == 1
+    assert audit.get().details["from_status"] == "processing"
+    assert audit.get().details["source"] == "human_review_resume_reescalation"
+    resume_mocks["send"].assert_not_called()
+
+
+@CACHE_OVERRIDE
+@override_settings(BIAS_THRESHOLD_REVIEW=60)
+@pytest.mark.django_db
+def test_resume_reescalation_does_not_reopen_a_decided_application(escalated_agent_run, resume_mocks):
+    """approved -> review is not an allowed transition: the held email stays held and the run ends failed."""
+    _approved_resume_email(escalated_agent_run, resume_mocks)
+    from apps.agents.services.orchestrator import PipelineOrchestrator
+    from apps.loans.models import AuditLog
+
+    application = escalated_agent_run.application
+    with patch(f"{HUMAN_REVIEW}.BiasDetector") as bd:
+        bd.return_value.analyze.side_effect = _move_application_during_check(application, "approved")
+        run = PipelineOrchestrator().resume_after_review(escalated_agent_run.pk)
+
+    application.refresh_from_db()
+    assert application.status == "approved"
+    assert run.status == "failed"
+    assert "approved" in run.error
+    assert not AuditLog.objects.filter(resource_id=str(application.pk), details__to_status="review").exists()
+    resume_mocks["send"].assert_not_called()
+
+
 @CACHE_OVERRIDE
 @pytest.mark.django_db
 def test_resume_guardrail_failure_withholds_the_email_and_applies_the_decision(escalated_agent_run, resume_mocks):

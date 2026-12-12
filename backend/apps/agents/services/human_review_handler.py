@@ -221,10 +221,32 @@ class HumanReviewHandler:
                     )
                 )
                 with transaction.atomic():
-                    application.refresh_from_db()
+                    application = LoanApplication.objects.select_for_update().get(pk=application.pk)
                     if application.status not in (LoanApplication.Status.REVIEW, LoanApplication.Status.PENDING):
-                        application.status = LoanApplication.Status.REVIEW
-                        application.save(update_fields=["status"])
+                        try:
+                            application.transition_to(
+                                LoanApplication.Status.REVIEW,
+                                details={
+                                    "source": "human_review_resume_reescalation",
+                                    "agent_run_id": str(agent_run_id),
+                                },
+                            )
+                        except LoanApplication.InvalidStateTransition:
+                            # Decided by another path during the resume. The held
+                            # email stays held; the decision is not reopened.
+                            logger.warning(
+                                "Agent run %s: application %s was %s before re-escalation; not reopening it",
+                                agent_run_id,
+                                application.id,
+                                application.status,
+                            )
+                            agent_run.status = "failed"
+                            agent_run.error = (
+                                f"{screening.held_reason}; email withheld. The application was already "
+                                f"{application.status}, so it was not returned to review."
+                            )
+                            self.tracker.finalize_run(agent_run, steps, start_time)
+                            return agent_run
                 agent_run.status = "escalated"
                 agent_run.error = f"{screening.held_reason} — re-escalated"
                 self.tracker.finalize_run(agent_run, steps, start_time)
