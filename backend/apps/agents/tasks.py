@@ -263,32 +263,11 @@ def resume_pipeline_task(self, agent_run_id, reviewer="", note="", action="appro
 
 
 def _return_claimed_run_to_review(agent_run_id, error):
-    """Put a claimed (RUNNING) review run back in the queue as ESCALATED.
-
-    The review view claims the run before dispatching the resume. If the
-    resume then dies, the application is still REVIEW but no ESCALATED run
-    lists it, so nothing could act on it. No-op once the resume has moved
-    the application on, or if the run is no longer the claimed one.
-    """
+    """Return a claimed review case to the queue after its resume failed. Never raises."""
     try:
-        from apps.agents.models import AgentRun
-        from apps.loans.models import LoanApplication
+        from apps.agents.services import review_case
 
-        with transaction.atomic():
-            run = AgentRun.objects.select_for_update().filter(pk=agent_run_id).first()
-            if run is None or run.status != AgentRun.Status.RUNNING:
-                return
-            in_review = (
-                LoanApplication.objects.select_for_update()
-                .filter(pk=run.application_id, status=LoanApplication.Status.REVIEW)
-                .exists()
-            )
-            if not in_review:
-                return
-            run.status = AgentRun.Status.ESCALATED
-            run.error = str(error)[:2000]
-            run.save(update_fields=["status", "error", "updated_at"])
-        logger.warning("Agent run %s: resume failed, returned to the review queue", agent_run_id)
+        review_case.return_to_queue(agent_run_id, error)
     except Exception:
         logger.exception("resume_return_to_review_failed", extra={"agent_run_id": str(agent_run_id)})
 

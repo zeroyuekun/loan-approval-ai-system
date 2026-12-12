@@ -12,6 +12,7 @@ from apps.email_engine.services.decision_email import (
 )
 from apps.loans.models import LoanApplication
 
+from . import review_case
 from .bias.thresholds import bias_failure_mode, is_severe
 from .bias_agent2 import run_agent2
 from .bias_detector import BiasDetector
@@ -484,13 +485,12 @@ class EmailPipelineService:
             self.tracker.complete_step(step, result_summary={"review_category": "bias_escalation", "reason": reason})
         )
 
-        with transaction.atomic():
-            application.refresh_from_db()
-            application.transition_to(
-                LoanApplication.Status.REVIEW,
-                details={"source": "email_pipeline_bias_escalation", "bias_score": bias_score},
-            )
-        agent_run.status = "escalated"
+        review_case.escalate(
+            application,
+            agent_run,
+            source="email_pipeline_bias_escalation",
+            details={"bias_score": bias_score},
+        )
 
     @staticmethod
     def _legacy_failopen_bias_result(exc):

@@ -1,7 +1,5 @@
 import django_filters
 
-from apps.agents.models import AgentRun
-
 from .models import AuditLog, LoanApplication
 
 
@@ -22,14 +20,17 @@ class LoanApplicationFilter(django_filters.FilterSet):
         fields = ["status", "purpose"]
 
     def filter_human_review(self, queryset, name, value):
-        """Filter applications that have escalated agent runs or bias reports requiring human review."""
+        """Filter to applications under human review, or to the rest.
+
+        An application stays out once a later run has decided it, even if an
+        older run of it was escalated.
+        """
+        from apps.agents.services import review_case
+
+        under_review = review_case.under_review_applications().values("pk")
         if value:
-            return queryset.filter(
-                agent_runs__status=AgentRun.Status.ESCALATED,
-            ).distinct()
-        return queryset.exclude(
-            agent_runs__status=AgentRun.Status.ESCALATED,
-        )
+            return queryset.filter(pk__in=under_review)
+        return queryset.exclude(pk__in=under_review)
 
 
 class AuditLogFilter(django_filters.FilterSet):

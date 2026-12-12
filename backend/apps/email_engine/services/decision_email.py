@@ -59,8 +59,9 @@ def bias_hold_reason(application_id, email=None):
     """Why no staff send/generate may run for this application, or None.
 
     * The application is PROCESSING: the running pipeline issues the email.
-    * The application is under human review (status REVIEW or an escalated
-      AgentRun): the reviewer's outcome decides the email.
+    * The application is under human review (status REVIEW, or its latest
+      run is escalated; see ``review_case.under_review_applications``): the
+      reviewer's outcome decides the email.
     * ``email`` is an unsent draft with a flagged bias report: the pipeline
       withheld it, so re-sending it would bypass the bias check. A flagged
       draft that the pipeline then sent has ``sent_at`` set and is not held.
@@ -72,7 +73,7 @@ def bias_hold_reason(application_id, email=None):
     """
     from django.db.models import Q
 
-    from apps.agents.models import AgentRun
+    from apps.agents.services import review_case
     from apps.loans.models import LoanApplication
 
     status = LoanApplication.objects.filter(pk=application_id).values_list("status", flat=True).first()
@@ -80,11 +81,7 @@ def bias_hold_reason(application_id, email=None):
         # A run is deciding it right now: its LoanDecision may already be the
         # new one while its email step (and bias check) has not finished.
         return "Application is being processed; the pipeline issues the decision email"
-    under_review = (
-        status == LoanApplication.Status.REVIEW
-        or AgentRun.objects.filter(application_id=application_id, status=AgentRun.Status.ESCALATED).exists()
-    )
-    if under_review:
+    if review_case.is_under_review(application_id):
         return "Application is under human review; the review outcome issues the decision email"
     if (
         email is not None

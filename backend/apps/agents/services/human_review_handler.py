@@ -13,6 +13,7 @@ from apps.loans.models import LoanApplication, LoanDecision
 from apps.ml_engine.services.decision_explanation import ranked_denial_drivers
 from apps.ml_engine.services.scoring.reason_codes import generate_adverse_action_reasons
 
+from . import review_case
 from .api_budget import bind_api_call_context
 from .bias.core import BiasDetector
 from .context_builder import ApplicationContextBuilder
@@ -203,10 +204,13 @@ class HumanReviewHandler:
                 logger.error(
                     "Agent run %s: bias check failed on resume — re-escalating: %s", agent_run_id, screening.check_error
                 )
-                agent_run.status = "escalated"
-                agent_run.error = f"Bias check failed on resume — withheld for safety: {screening.check_error}"
-                self.tracker.finalize_run(agent_run, steps, start_time)
-                return agent_run
+                return self._reescalate(
+                    application,
+                    agent_run,
+                    steps,
+                    start_time,
+                    reason=f"Bias check failed on resume — withheld for safety: {screening.check_error}",
+                )
             if screening.held_reason:
                 logger.warning(
                     "Agent run %s: %s — re-escalating application %s",
@@ -220,37 +224,7 @@ class HumanReviewHandler:
                         step_hold, result_summary={"sent": False, "reason": "Bias detected on resume — re-escalating"}
                     )
                 )
-                with transaction.atomic():
-                    application = LoanApplication.objects.select_for_update().get(pk=application.pk)
-                    if application.status not in (LoanApplication.Status.REVIEW, LoanApplication.Status.PENDING):
-                        try:
-                            application.transition_to(
-                                LoanApplication.Status.REVIEW,
-                                details={
-                                    "source": "human_review_resume_reescalation",
-                                    "agent_run_id": str(agent_run_id),
-                                },
-                            )
-                        except LoanApplication.InvalidStateTransition:
-                            # Decided by another path during the resume. The held
-                            # email stays held; the decision is not reopened.
-                            logger.warning(
-                                "Agent run %s: application %s was %s before re-escalation; not reopening it",
-                                agent_run_id,
-                                application.id,
-                                application.status,
-                            )
-                            agent_run.status = "failed"
-                            agent_run.error = (
-                                f"{screening.held_reason}; email withheld. The application was already "
-                                f"{application.status}, so it was not returned to review."
-                            )
-                            self.tracker.finalize_run(agent_run, steps, start_time)
-                            return agent_run
-                agent_run.status = "escalated"
-                agent_run.error = f"{screening.held_reason} — re-escalated"
-                self.tracker.finalize_run(agent_run, steps, start_time)
-                return agent_run
+                return self._reescalate(application, agent_run, steps, start_time, reason=screening.held_reason)
             email_result, generated_email = screening.email_result, screening.generated_email
 
         # Send the decision email (once; stamps sent_at so a later standalone
@@ -325,4 +299,31 @@ class HumanReviewHandler:
 
         logger.info("Agent run %s: resumed and completed with decision=%s", agent_run_id, decision)
 
+        return agent_run
+
+    def _reescalate(self, application, agent_run, steps, start_time, *, reason):
+        """Return the case to the review queue with its email withheld; ``reason`` becomes the run error.
+
+        If another path decided the application during the resume, the
+        decision is not reopened: the email stays withheld and the run ends
+        failed with the reason.
+        """
+        try:
+            review_case.escalate(application, agent_run, source="human_review_resume_reescalation")
+        except LoanApplication.InvalidStateTransition:
+            application.refresh_from_db(fields=["status"])
+            logger.warning(
+                "Agent run %s: application %s was %s before re-escalation; not reopening it",
+                agent_run.pk,
+                application.pk,
+                application.status,
+            )
+            agent_run.status = AgentRun.Status.FAILED
+            agent_run.error = (
+                f"{reason}; email withheld. The application was already {application.status}, "
+                "so it was not returned to review."
+            )
+        else:
+            agent_run.error = reason
+        self.tracker.finalize_run(agent_run, steps, start_time)
         return agent_run
