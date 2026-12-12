@@ -116,7 +116,7 @@ describe('DashboardPage', () => {
         HttpResponse.json({
           ...baseStats,
           daily_volume: [{ date: '2026-11-20', count: 4 }],
-          approval_trend: [{ date: '2026-11-20', rate: 75 }],
+          approval_trend: [{ date: '2026-11-20', rate: 66.7, approved: 2, denied: 1 }],
           decline_reasons: {
             total_declines: 12,
             window_days: 90,
@@ -132,6 +132,7 @@ describe('DashboardPage', () => {
     renderPage()
     await waitFor(() => expect(screen.getByText('Top reasons for declines')).toBeInTheDocument())
     expect(screen.getByText('Applications & approval rate')).toBeInTheDocument()
+    expect(screen.getByText('approved of 3 decided')).toBeInTheDocument()
     expect(screen.getByText('Credit score below minimum lending threshold')).toBeInTheDocument()
     expect(screen.getByText('75%')).toBeInTheDocument()
     expect(screen.getByText('Decided automatically')).toBeInTheDocument()

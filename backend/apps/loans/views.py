@@ -298,7 +298,12 @@ class DashboardStatsView(APIView):
             .order_by("date")
         )
         approval_trend = [
-            {"date": str(d["date"]), "rate": round(d["approved"] / d["total"] * 100, 1) if d["total"] > 0 else 0}
+            {
+                "date": str(d["date"]),
+                "rate": round(d["approved"] / d["total"] * 100, 1) if d["total"] > 0 else 0,
+                "approved": d["approved"],
+                "denied": d["total"] - d["approved"],
+            }
             for d in daily_approvals
         ]
 

@@ -600,7 +600,8 @@ export interface DashboardStats {
     auc: number | null
   } | null
   daily_volume: Array<{ date: string; count: number }>
-  approval_trend: Array<{ date: string; rate: number }>
+  /** Per-day decided applications: share approved plus the counts behind it. */
+  approval_trend: Array<{ date: string; rate: number; approved: number; denied: number }>
   pipeline: {
     total: number
     completed: number
