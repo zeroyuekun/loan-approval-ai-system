@@ -8,16 +8,16 @@ interface DeclineReasonsCardProps {
 }
 
 export function DeclineReasonsCard({ data }: DeclineReasonsCardProps) {
-  const { reasons, total_declines: total, window_days: days } = data
+  const { reasons, total_declines: total } = data
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Top reasons for declines</CardTitle>
+        <CardTitle className="text-base">Why applications were declined</CardTitle>
         <CardDescription>
           {total === 0
-            ? `No applications declined in the last ${days} days.`
-            : `Across ${total.toLocaleString('en-AU')} declined ${total === 1 ? 'application' : 'applications'} in the last ${days} days. One decline can have several reasons, so the percentages can add up to more than 100%.`}
+            ? 'No declines yet.'
+            : `How many of the ${total.toLocaleString('en-AU')} ${total === 1 ? 'decline' : 'declines'} gave each reason.`}
         </CardDescription>
       </CardHeader>
       {reasons.length > 0 && (
@@ -27,10 +27,12 @@ export function DeclineReasonsCard({ data }: DeclineReasonsCardProps) {
               <li key={r.code}>
                 <div className="flex items-baseline justify-between gap-4 text-sm">
                   <span>{r.reason}</span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">{r.share}%</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {r.count.toLocaleString('en-AU')} of {total.toLocaleString('en-AU')}
+                  </span>
                 </div>
-                <div className="mt-1.5 h-2 rounded-full bg-muted" aria-hidden="true">
-                  <div className="h-2 rounded-full bg-red-500/70" style={{ width: `${r.share}%` }} />
+                <div className="mt-1.5 h-1.5 rounded-full bg-muted" aria-hidden="true">
+                  <div className="h-1.5 rounded-full bg-slate-500" style={{ width: `${r.share}%` }} />
                 </div>
               </li>
             ))}

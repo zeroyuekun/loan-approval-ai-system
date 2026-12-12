@@ -2,55 +2,36 @@ import { render, screen } from '@testing-library/react'
 import { StatsCards } from '@/components/dashboard/StatsCards'
 
 describe('StatsCards', () => {
-  const defaultProps = {
-    totalApplications: 1500,
-    approvalRate: 68.5,
-    todayDecisions: { count: 17, p95LatencyMs: 4200 },
-    llmSpend: { spentUsd: 1.23, capUsd: 5.0 },
-  }
+  const summary = { applications: 1500, approved: 790, declined: 210, waiting: 12 }
 
-  it('renders all four stat cards', () => {
-    render(<StatsCards {...defaultProps} />)
+  it('shows the four numbers a loan officer checks first', () => {
+    render(<StatsCards summary={summary} />)
 
-    expect(screen.getByText('Total Applications')).toBeInTheDocument()
-    expect(screen.getByText('Approval Rate')).toBeInTheDocument()
-    expect(screen.getByText("Today's Decisions")).toBeInTheDocument()
-    expect(screen.getByText('LLM Spend')).toBeInTheDocument()
-  })
-
-  it('formats total applications with locale separator', () => {
-    render(<StatsCards {...defaultProps} />)
+    expect(screen.getByText('Applications')).toBeInTheDocument()
     expect(screen.getByText('1,500')).toBeInTheDocument()
+    expect(screen.getByText('Approved')).toBeInTheDocument()
+    expect(screen.getByText('Declined')).toBeInTheDocument()
+    expect(screen.getByText('210')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for a decision')).toBeInTheDocument()
+    expect(screen.getByText('12')).toBeInTheDocument()
   })
 
-  it('formats approval rate with one decimal', () => {
-    render(<StatsCards {...defaultProps} />)
-    expect(screen.getByText('68.5%')).toBeInTheDocument()
+  it('shows the approval rate as a whole percentage of decided applications', () => {
+    render(<StatsCards summary={summary} />)
+    // 790 of 1,000 decided; the 500 still open are not part of the rate.
+    expect(screen.getByText('79%')).toBeInTheDocument()
+    expect(screen.getByText('790 of 1,000 decided')).toBeInTheDocument()
   })
 
-  it('shows today’s decision count and p95 latency in seconds', () => {
-    render(<StatsCards {...defaultProps} />)
-    expect(screen.getByText('17')).toBeInTheDocument()
-    // 4200ms → "p95 4.2s"
-    expect(screen.getByText(/p95 4\.2s/i)).toBeInTheDocument()
+  it('has no operator numbers such as LLM spend or latency', () => {
+    render(<StatsCards summary={summary} />)
+    expect(screen.queryByText(/LLM/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/p95/i)).not.toBeInTheDocument()
   })
 
-  it('shows LLM spend as dollars vs cap with progress', () => {
-    render(<StatsCards {...defaultProps} />)
-    expect(screen.getByText('$1.23')).toBeInTheDocument()
-    expect(screen.getByText(/\/ \$5\.00 cap/i)).toBeInTheDocument()
-    // Progress bar present
-    expect(screen.getByRole('progressbar')).toBeInTheDocument()
-  })
-
-  it('renders fallback when p95 latency is null (no 24h decisions yet)', () => {
-    render(
-      <StatsCards
-        {...defaultProps}
-        todayDecisions={{ count: 0, p95LatencyMs: null }}
-      />
-    )
-    expect(screen.getByText('0')).toBeInTheDocument()
-    expect(screen.getByText(/no decisions yet/i)).toBeInTheDocument()
+  it('reads sensibly before anything is decided', () => {
+    render(<StatsCards summary={{ applications: 0, approved: 0, declined: 0, waiting: 0 }} />)
+    expect(screen.getByText('–')).toBeInTheDocument()
+    expect(screen.getByText('nothing decided yet')).toBeInTheDocument()
   })
 })

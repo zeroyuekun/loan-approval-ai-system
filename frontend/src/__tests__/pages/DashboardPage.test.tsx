@@ -57,8 +57,9 @@ const baseStats = {
   daily_volume: [],
   approval_trend: [],
   pipeline: { total: 0, completed: 0, failed: 0, escalated: 0, success_rate: 0 },
-  decline_reasons: { total_declines: 0, window_days: 90, reasons: [] },
-  decision_handling: { total: 0, automated: 0, reviewed: 0, overridden: 0 },
+  last_30_days: { applications: 9, approved: 5, declined: 2, waiting: 2 },
+  decline_reasons: { total_declines: 0, window_days: 30, reasons: [] },
+  decision_handling: { total: 0, automated: 0, reviewed: 0, overridden: 0, window_days: 30 },
 }
 
 describe('DashboardPage', () => {
@@ -101,13 +102,13 @@ describe('DashboardPage', () => {
       )
     )
     renderPage()
-    // Two of the new tiles should be visible
-    await waitFor(() => expect(screen.getByText("Today's Decisions")).toBeInTheDocument())
-    expect(screen.getByText('LLM Spend')).toBeInTheDocument()
-    // The new p95 latency subtitle is shown
-    expect(screen.getByText(/p95 4\.2s/i)).toBeInTheDocument()
-    // Hardcoded "2.3s" must NOT appear anywhere
-    expect(screen.queryByText('2.3s')).not.toBeInTheDocument()
+    // The 30-day headline numbers, stated once as "Last 30 days".
+    await waitFor(() => expect(screen.getByText('Waiting for a decision')).toBeInTheDocument())
+    expect(screen.getByText('Last 30 days')).toBeInTheDocument()
+    expect(screen.getByText('71%')).toBeInTheDocument()
+    expect(screen.getByText('5 of 7 decided')).toBeInTheDocument()
+    // Operator numbers are not on the lending dashboard.
+    expect(screen.queryByText('LLM Spend')).not.toBeInTheDocument()
   })
 
   it('renders the business cards: trend, decline reasons and who made the decision', async () => {
@@ -116,13 +117,13 @@ describe('DashboardPage', () => {
         HttpResponse.json({
           ...baseStats,
           daily_volume: [{ date: '2026-11-20', count: 4 }],
-          approval_trend: [{ date: '2026-11-20', rate: 75 }],
+          approval_trend: [{ date: '2026-11-20', rate: 66.7, approved: 2, denied: 1 }],
           decline_reasons: {
             total_declines: 12,
-            window_days: 90,
+            window_days: 30,
             reasons: [{ code: 'R06', reason: 'Credit score below minimum lending threshold', count: 9, share: 75 }],
           },
-          decision_handling: { total: 42, automated: 40, reviewed: 1, overridden: 1 },
+          decision_handling: { total: 42, automated: 40, reviewed: 1, overridden: 1, window_days: 30 },
         })
       ),
       http.get(`${API_URL}/loans/`, () =>
@@ -130,12 +131,12 @@ describe('DashboardPage', () => {
       )
     )
     renderPage()
-    await waitFor(() => expect(screen.getByText('Top reasons for declines')).toBeInTheDocument())
-    expect(screen.getByText('Applications & approval rate')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Why applications were declined')).toBeInTheDocument())
+    expect(screen.getByText('Applications per day')).toBeInTheDocument()
     expect(screen.getByText('Credit score below minimum lending threshold')).toBeInTheDocument()
-    expect(screen.getByText('75%')).toBeInTheDocument()
+    expect(screen.getByText('9 of 12')).toBeInTheDocument()
     expect(screen.getByText('Decided automatically')).toBeInTheDocument()
-    expect(screen.getByText('40 (95.2%)')).toBeInTheDocument()
+    expect(screen.getByText('40')).toBeInTheDocument()
     // The operator status strip is no longer mounted on the dashboard.
     expect(screen.queryByText('Watchdog')).not.toBeInTheDocument()
   })
@@ -150,7 +151,7 @@ describe('DashboardPage', () => {
       )
     )
     renderPage()
-    await waitFor(() => expect(screen.getByText('No applications declined in the last 90 days.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('No declines yet.')).toBeInTheDocument())
     expect(screen.getByText('No decisions yet.')).toBeInTheDocument()
     expect(screen.getByText('No applications in the last 30 days.')).toBeInTheDocument()
   })

@@ -29,6 +29,9 @@
     --chart-3: 30 80% 55%;
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
+    /* Outcome series (approved / declined): a colour-blind-safe pair. */
+    --chart-approved: 212 75% 51%;
+    --chart-declined: 20 90% 57%;
     --success: 142 76% 36%;
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;

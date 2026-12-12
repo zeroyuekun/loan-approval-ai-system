@@ -1,9 +1,11 @@
 """Tests for the business-facing lending metrics on the dashboard."""
 
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from apps.loans.models import LoanApplication, LoanDecision
 from apps.loans.services.lending_overview import decision_handling, top_decline_reasons
@@ -69,7 +71,7 @@ def test_policy_rule_decline_is_counted_as_the_rule_not_the_model_drivers(applic
 
 
 def test_no_declines_returns_empty_list(db):
-    assert top_decline_reasons() == {"total_declines": 0, "window_days": 90, "reasons": []}
+    assert top_decline_reasons() == {"total_declines": 0, "window_days": 30, "reasons": []}
 
 
 def test_decision_handling_splits_automated_reviewed_and_overridden(applicant):
@@ -77,4 +79,25 @@ def test_decision_handling_splits_automated_reviewed_and_overridden(applicant):
     _decide(applicant, "denied", involvement="assisted")
     _decide(applicant, "approved", involvement="overridden")
 
-    assert decision_handling() == {"total": 3, "automated": 1, "reviewed": 1, "overridden": 1}
+    assert decision_handling() == {"total": 3, "automated": 1, "reviewed": 1, "overridden": 1, "window_days": 30}
+
+
+def test_deleted_applications_are_left_out_of_both_cards(applicant):
+    # A deleted application keeps its decision for record retention, but the
+    # dashboard counts only applications that still exist, so these cards
+    # agree with the application totals beside them.
+    _decide(applicant, "denied", shap={"credit_score": -0.4})
+    gone = _decide(applicant, "denied", shap={"credit_score": -0.4})
+    gone.application.delete()
+
+    assert top_decline_reasons()["total_declines"] == 1
+    assert decision_handling()["total"] == 1
+
+
+def test_decisions_older_than_the_window_are_left_out(applicant):
+    _decide(applicant, "approved")
+    old = _decide(applicant, "denied", shap={"credit_score": -0.4})
+    LoanDecision.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=31))
+
+    assert decision_handling()["total"] == 1
+    assert top_decline_reasons()["total_declines"] == 0

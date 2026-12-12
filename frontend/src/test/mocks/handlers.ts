@@ -117,8 +117,8 @@ const mockDashboardStats = {
     { date: '2026-03-28', count: 15 },
   ],
   approval_trend: [
-    { date: '2026-03-27', rate: 65.0 },
-    { date: '2026-03-28', rate: 70.0 },
+    { date: '2026-03-27', rate: 63.6, approved: 7, denied: 4 },
+    { date: '2026-03-28', rate: 69.2, approved: 9, denied: 4 },
   ],
   pipeline: {
     total: 150,

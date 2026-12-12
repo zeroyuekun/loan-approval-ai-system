@@ -132,6 +132,43 @@ class TestDashboardStatsExtensions:
 
     @pytest.mark.django_db
     @patch("apps.loans.views.ApiBudgetGuard")
+    def test_approval_trend_carries_daily_outcome_counts(self, mock_budget_class, api_client, officer_user):
+        # The dashboard chart stacks approved and declined counts per day, so
+        # each trend point carries the counts behind its rate. Pending
+        # applications count toward daily volume but not toward the trend.
+        mock_budget_class.return_value.get_daily_stats.return_value = {"cost_usd": 0.0, "budget_limit_usd": 5.0}
+        for status in ("approved", "approved", "denied", "pending"):
+            _make_decided_app(officer_user, status=status)
+
+        data = api_client.get(reverse("dashboard-stats")).json()
+
+        assert len(data["approval_trend"]) == 1
+        point = data["approval_trend"][0]
+        assert point["approved"] == 2
+        assert point["denied"] == 1
+        assert point["rate"] == 66.7
+        assert data["daily_volume"][0]["count"] == 4
+
+    @pytest.mark.django_db
+    @patch("apps.loans.views.ApiBudgetGuard")
+    def test_last_30_days_summary_matches_the_chart_window(self, mock_budget_class, api_client, officer_user):
+        # The four headline numbers cover the same window as the chart, so
+        # they add up to the chart's totals. "Waiting" is everything not yet
+        # decided right now, whenever it arrived.
+        mock_budget_class.return_value.get_daily_stats.return_value = {"cost_usd": 0.0, "budget_limit_usd": 5.0}
+        for status in ("approved", "approved", "denied", "pending", "review"):
+            _make_decided_app(officer_user, status=status)
+        old = _make_decided_app(officer_user, status="processing")
+        LoanApplication.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=45))
+        gone = _make_decided_app(officer_user, status="approved")
+        gone.delete()
+
+        summary = api_client.get(reverse("dashboard-stats")).json()["last_30_days"]
+
+        assert summary == {"applications": 5, "approved": 2, "declined": 1, "waiting": 3}
+
+    @pytest.mark.django_db
+    @patch("apps.loans.views.ApiBudgetGuard")
     def test_handles_no_runs_in_window(self, mock_budget_class, api_client, officer_user):
         mock_budget_class.return_value.get_daily_stats.return_value = {
             "calls": 0,
