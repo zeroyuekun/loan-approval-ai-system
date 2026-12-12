@@ -108,12 +108,11 @@ describe('ModelMetricsPage', () => {
     expect(screen.getByText('Active')).toBeInTheDocument()
 
     // Plain-English summary replaces the raw KPI strip
-    expect(screen.getByText('Is the model accurate?')).toBeInTheDocument()
-    expect(screen.getByText('91%')).toBeInTheDocument()
-    // 850 + 870 correct of 2,000 tested
-    expect(screen.getByText(/On 2,000 past applications/)).toBeInTheDocument()
-    expect(screen.getByText('130')).toBeInTheDocument() // good borrowers wrongly declined
-    expect(screen.getByText('150')).toBeInTheDocument() // risky borrowers wrongly approved
+    expect(screen.getByText('How reliable is it?')).toBeInTheDocument()
+    expect(screen.getByText('91 in 100')).toBeInTheDocument()
+    expect(screen.getByText(/Tested on 2,000 past applications/)).toBeInTheDocument()
+    expect(screen.getByText('130')).toBeInTheDocument() // turned away who would have repaid
+    expect(screen.getByText('150')).toBeInTheDocument() // approved who did not repay
     // Raw data-science scores are not on the default view
     expect(screen.queryByText('F1 Score')).not.toBeInTheDocument()
   })
@@ -208,7 +207,7 @@ describe('ModelMetricsPage', () => {
     })
   })
 
-  it('keeps technical charts in an admin-only Technical details tab', async () => {
+  it('keeps technical charts in an admin-only "For data scientists" tab', async () => {
     const richMetrics = {
       ...mockMetrics,
       decile_analysis: { deciles: [{ decile: 1, count: 10, actual_rate: 0.1, cumulative_rate: 0.1, lift: 0.5 }] },
@@ -227,7 +226,7 @@ describe('ModelMetricsPage', () => {
     // Technical content is not mounted until the tab is opened
     expect(screen.queryByText('Confusion Matrix')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Technical details' }))
+    await user.click(screen.getByRole('button', { name: 'For data scientists' }))
 
     expect(await screen.findByText('Confusion Matrix')).toBeInTheDocument()
     expect(screen.getByText('F1 Score')).toBeInTheDocument()
@@ -237,15 +236,17 @@ describe('ModelMetricsPage', () => {
     expect(screen.queryByText('Data Drift (PSI)')).not.toBeInTheDocument()
   })
 
-  it('hides the Technical details tab from officers', async () => {
+  it('hides the data-scientist tab from officers and opens on Try it', async () => {
     server.use(
       http.get(`${API_URL}/ml/models/active/metrics/`, () => HttpResponse.json(mockMetrics)),
       http.get(`${API_URL}/ml/models/active/drift-reports/`, () => HttpResponse.json([])),
     )
     renderPage({ ...mockUser, role: 'officer' as const })
     await waitFor(() => expect(screen.getByRole('heading', { name: 'XGBoost' })).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'Technical details' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'For data scientists' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try it' })).toBeInTheDocument()
+    // Officers land on the calculator, not on charts.
+    expect(screen.getByRole('button', { name: 'Score Applicant' })).toBeInTheDocument()
   })
 
   it('shows the drift section inside Technical details when drift reports exist', async () => {
@@ -266,7 +267,7 @@ describe('ModelMetricsPage', () => {
     renderPage()
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'XGBoost' })).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Technical details' }))
+    await user.click(screen.getByRole('button', { name: 'For data scientists' }))
     expect(await screen.findByText('Data Drift (PSI)')).toBeInTheDocument()
   })
 })

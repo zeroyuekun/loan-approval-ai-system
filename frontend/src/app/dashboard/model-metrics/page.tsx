@@ -15,6 +15,7 @@ import { TrainControl } from '@/components/metrics/TrainControl'
 import { KpiStrip } from '@/components/metrics/KpiStrip'
 import { PerformanceTab } from '@/components/metrics/tabs/PerformanceTab'
 import { FairnessTab } from '@/components/metrics/tabs/FairnessTab'
+import { FairnessSummary } from '@/components/metrics/FairnessSummary'
 import { CalibrationThresholdsTab } from '@/components/metrics/tabs/CalibrationThresholdsTab'
 import { DriftTab } from '@/components/metrics/tabs/DriftTab'
 import { DiagnosticsTab } from '@/components/metrics/tabs/DiagnosticsTab'
@@ -129,15 +130,16 @@ export default function ModelMetricsPage() {
 
       <ModelSummary metrics={metrics} />
 
-      <Tabs defaultValue="fairness">
+      {/* Officers come here to test an application, so "Try it" opens first. */}
+      <Tabs defaultValue={canScore ? 'try-it' : 'fairness'}>
         <TabsList className="flex-wrap">
-          <TabsTrigger value="fairness">Fairness by group</TabsTrigger>
           {canScore && <TabsTrigger value="try-it">Try it</TabsTrigger>}
-          {isAdmin && <TabsTrigger value="technical">Technical details</TabsTrigger>}
+          <TabsTrigger value="fairness">Fairness by group</TabsTrigger>
+          {isAdmin && <TabsTrigger value="technical">For data scientists</TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="fairness"><FairnessTab metrics={metrics} /></TabsContent>
         {canScore && <TabsContent value="try-it"><TryItTab /></TabsContent>}
+        <TabsContent value="fairness"><FairnessSummary metrics={metrics} /></TabsContent>
         {isAdmin && (
           <TabsContent value="technical" className="space-y-10">
             <p className="text-sm text-muted-foreground">
@@ -147,6 +149,7 @@ export default function ModelMetricsPage() {
             <TechnicalSection title="Errors and ranking"><PerformanceTab metrics={metrics} /></TechnicalSection>
             <TechnicalSection title="Calibration and thresholds"><CalibrationThresholdsTab metrics={metrics} /></TechnicalSection>
             {hasDrift && <TechnicalSection title="Drift"><DriftTab reports={driftReports} /></TechnicalSection>}
+            <TechnicalSection title="Fairness detail"><FairnessTab metrics={metrics} /></TechnicalSection>
             <TechnicalSection title="Diagnostics"><DiagnosticsTab metrics={metrics} /></TechnicalSection>
           </TabsContent>
         )}
