@@ -47,7 +47,7 @@ describe('buildDailyRows', () => {
 })
 
 describe('ApprovalTrendChart', () => {
-  it('leads with the 30-day approval rate and the outcome totals', () => {
+  it('shows the outcome totals in the legend and a table of busy days', () => {
     const iso = (offset: number) => {
       const d = new Date()
       d.setDate(d.getDate() - offset)
@@ -65,9 +65,8 @@ describe('ApprovalTrendChart', () => {
         ]}
       />,
     )
-    // 5 approved of 7 decided; 2 still in progress.
-    expect(screen.getByText('71.4%')).toBeInTheDocument()
-    expect(screen.getByText('approved of 7 decided')).toBeInTheDocument()
+    // The headline rate lives in the dashboard's top numbers, not here.
+    expect(screen.queryByText(/approved of/)).not.toBeInTheDocument()
     const legend = screen.getByRole('list', { name: 'Legend' })
     expect(legend).toHaveTextContent('Approved5')
     expect(legend).toHaveTextContent('Declined2')

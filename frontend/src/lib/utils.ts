@@ -15,6 +15,11 @@ export function formatPercent(value: number): string {
   return `${(value * 100).toFixed(1)}%`
 }
 
+/** A 0-1 share as a whole-number percentage ("79%"), for plain-English summaries. */
+export function wholePercent(value: number): string {
+  return `${Math.round(value * 100)}%`
+}
+
 export function formatDate(date: string): string {
   return new Date(date).toLocaleDateString('en-AU', { year: 'numeric', month: 'short', day: 'numeric' })
 }

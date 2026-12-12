@@ -33,18 +33,10 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <StatsCards
-        totalApplications={stats.total_applications}
-        approvalRate={stats.approval_rate}
-        todayDecisions={{
-          count: stats.decisions_24h_count,
-          p95LatencyMs: stats.decision_latency_p95_ms_24h,
-        }}
-        llmSpend={{
-          spentUsd: stats.llm_spend_today_usd,
-          capUsd: stats.llm_spend_cap_usd,
-        }}
-      />
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">Last 30 days</p>
+        <StatsCards summary={stats.last_30_days} />
+      </div>
 
       <div className="grid gap-6 md:grid-cols-2">
         <ApprovalTrendChart volume={stats.daily_volume} approvalTrend={stats.approval_trend} />

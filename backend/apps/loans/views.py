@@ -297,6 +297,18 @@ class DashboardStatsView(APIView):
             .annotate(total=Count("id"), approved=Count("id", filter=Q(status="approved")))
             .order_by("date")
         )
+        # The dashboard's headline numbers: the chart's window, so they add up
+        # to its totals. "waiting" is every undecided application right now.
+        recent = LoanApplication.objects.filter(created_at__gte=thirty_days_ago).aggregate(
+            applications=Count("id"),
+            approved=Count("id", filter=Q(status="approved")),
+            declined=Count("id", filter=Q(status="denied")),
+        )
+        last_30_days = {
+            **recent,
+            "waiting": LoanApplication.objects.filter(status__in=LoanApplication.OPEN_STATUSES).count(),
+        }
+
         approval_trend = [
             {
                 "date": str(d["date"]),
@@ -335,6 +347,7 @@ class DashboardStatsView(APIView):
             else None,
             "daily_volume": [{"date": str(d["date"]), "count": d["count"]} for d in daily_volume],
             "approval_trend": approval_trend,
+            "last_30_days": last_30_days,
             "pipeline": {
                 "total": pipeline_total,
                 "completed": pipeline_stats["completed"],

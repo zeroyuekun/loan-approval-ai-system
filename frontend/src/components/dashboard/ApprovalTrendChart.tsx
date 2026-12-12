@@ -3,6 +3,7 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ChartHoverPanel, renderEmptyTooltip, useChartHover } from '@/components/metrics/ChartHoverPanel'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { wholePercent } from '@/lib/utils'
 
 interface ApprovalTrendChartProps {
   volume: Array<{ date: string; count: number }>
@@ -49,9 +50,7 @@ function longDate(iso: string): string {
 }
 
 function percent(part: number, whole: number): string {
-  if (whole === 0) return '–'
-  const value = Math.round((part / whole) * 1000) / 10
-  return `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}%`
+  return whole === 0 ? '–' : wholePercent(part / whole)
 }
 
 /**
@@ -129,8 +128,7 @@ export function ApprovalTrendChart({ volume, approvalTrend }: ApprovalTrendChart
     }),
     { approved: 0, declined: 0, pending: 0 },
   )
-  const decided = totals.approved + totals.declined
-  const applications = decided + totals.pending
+  const applications = totals.approved + totals.declined + totals.pending
   const activeDays = rows.filter((r) => r.approved + r.declined + r.pending > 0)
 
   // A tick every 7 days, counted back from the latest day so "today" is labelled.
@@ -145,7 +143,7 @@ export function ApprovalTrendChart({ volume, approvalTrend }: ApprovalTrendChart
             ...SERIES.map((s) => ({ key: s.key, name: s.label, value: hovered[s.key], color: s.color })),
             {
               key: 'rate',
-              name: 'Approved of decided',
+              name: 'Approval rate',
               value: percent(hovered.approved, hovered.approved + hovered.declined),
               color: 'transparent',
             },
@@ -155,21 +153,9 @@ export function ApprovalTrendChart({ volume, approvalTrend }: ApprovalTrendChart
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
-        <div className="space-y-1.5">
-          <CardTitle className="text-base">Applications &amp; approval rate</CardTitle>
-          <CardDescription>
-            Each bar is one day in the last 30 days, split by outcome. Taller bars are busier days; more blue means
-            more approvals.
-          </CardDescription>
-        </div>
-        {applications > 0 && (
-          <div className="shrink-0 text-right">
-            <p className="text-2xl font-semibold tabular-nums leading-none">{percent(totals.approved, decided)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">approved of {decided} decided</p>
-            <p className="text-xs text-muted-foreground">in the last 30 days</p>
-          </div>
-        )}
+      <CardHeader>
+        <CardTitle className="text-base">Applications per day</CardTitle>
+        <CardDescription>Each bar is one day, split by outcome.</CardDescription>
       </CardHeader>
       <CardContent>
         {applications === 0 ? (
@@ -187,7 +173,7 @@ export function ApprovalTrendChart({ volume, approvalTrend }: ApprovalTrendChart
             </ul>
             <div
               role="img"
-              aria-label={`Last 30 days: ${applications} applications, ${totals.approved} approved, ${totals.declined} declined, ${totals.pending} in progress. ${percent(totals.approved, decided)} of decided applications were approved.`}
+              aria-label={`Last 30 days: ${applications} applications, ${totals.approved} approved, ${totals.declined} declined, ${totals.pending} in progress.`}
             >
               <ResponsiveContainer width="100%" height={220}>
                 <BarChart data={rows} margin={{ top: 4, right: 20, bottom: 0, left: -20 }} barCategoryGap="15%" {...hoverProps}>
@@ -235,7 +221,7 @@ export function ApprovalTrendChart({ volume, approvalTrend }: ApprovalTrendChart
                         {s.label}
                       </th>
                     ))}
-                    <th className="py-1 text-right font-medium">Approved of decided</th>
+                    <th className="py-1 text-right font-medium">Approval rate</th>
                   </tr>
                 </thead>
                 <tbody>

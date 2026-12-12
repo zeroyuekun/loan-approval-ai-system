@@ -15,7 +15,7 @@ export function RecentApplications({ applications }: RecentApplicationsProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Recent Applications</CardTitle>
+        <CardTitle className="text-base">Recent applications</CardTitle>
       </CardHeader>
       <CardContent>
         <Table>

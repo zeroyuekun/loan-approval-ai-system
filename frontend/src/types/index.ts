@@ -602,6 +602,13 @@ export interface DashboardStats {
   daily_volume: Array<{ date: string; count: number }>
   /** Per-day decided applications: share approved plus the counts behind it. */
   approval_trend: Array<{ date: string; rate: number; approved: number; denied: number }>
+  /** Headline numbers for the same window as the chart; waiting is undecided right now. */
+  last_30_days: {
+    applications: number
+    approved: number
+    declined: number
+    waiting: number
+  }
   pipeline: {
     total: number
     completed: number
@@ -619,6 +626,7 @@ export interface DashboardStats {
     automated: number
     reviewed: number
     overridden: number
+    window_days: number
   }
 }
 
