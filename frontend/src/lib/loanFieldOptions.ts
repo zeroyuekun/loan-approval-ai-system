@@ -1,7 +1,7 @@
 // Shared choice lists for loan-application categorical fields. Extracted from
 // the apply-form steps (components/applications/steps/*.tsx) so the apply
 // form and any other form scoring the same fields (e.g. the Model Metrics
-// "Try it" tab) read from one definition instead of duplicating option text
+// "Test an applicant" tab) read from one definition instead of duplicating option text
 // that could drift out of sync with backend choices
 // (backend/apps/loans/models.py LoanApplication).
 

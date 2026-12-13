@@ -2,32 +2,23 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { titleCase } from '@/lib/utils'
 import { normalizeConfusionMatrix } from '@/components/metrics/ConfusionMatrix'
-import { fairnessStatus, type FairnessStatus } from '@/components/metrics/FairnessCard'
 import type { ModelMetrics } from '@/types'
 
 type Verdict = { label: string; className: string }
 
-const GOOD = 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100'
-const FAIR = 'bg-amber-100 text-amber-800 hover:bg-amber-100'
-const WEAK = 'bg-red-100 text-red-800 hover:bg-red-100'
+const GOOD = 'bg-emerald-50 text-emerald-800 hover:bg-emerald-50'
+const WATCH = 'bg-amber-50 text-amber-800 hover:bg-amber-50'
+const WEAK = 'bg-red-50 text-red-800 hover:bg-red-50'
 
 // Conventional credit-scoring bands for AUC: 0.8+ strong, 0.7-0.8 acceptable.
-function qualityVerdict(auc: number): Verdict {
+function reliabilityVerdict(auc: number): Verdict {
   if (auc >= 0.8) return { label: 'Good', className: GOOD }
-  if (auc >= 0.7) return { label: 'Fair', className: FAIR }
-  return { label: 'Needs work', className: WEAK }
-}
-
-const STATUS: Record<FairnessStatus, { text: string; className: string }> = {
-  pass: { text: 'Pass', className: 'font-medium text-emerald-700' },
-  fail: { text: 'Fail', className: 'font-medium text-red-700' },
-  unknown: { text: 'Not enough data', className: '' },
+  if (auc >= 0.7) return { label: 'Fair', className: WATCH }
+  return { label: 'Weak', className: WEAK }
 }
 
 const n = (x: number) => x.toLocaleString('en-AU')
-const strong = (text: string | number) => <span className="font-semibold text-foreground">{text}</span>
 
 function SummaryCard({ title, badge, children }: { title: string; badge?: Verdict | null; children: React.ReactNode }) {
   return (
@@ -43,62 +34,68 @@ function SummaryCard({ title, badge, children }: { title: string; badge?: Verdic
   )
 }
 
+function BigNumber({ value, label }: { value: string; label: string }) {
+  return (
+    <div>
+      <p className="text-2xl font-semibold tabular-nums text-foreground">{value}</p>
+      <p className="text-xs">{label}</p>
+    </div>
+  )
+}
+
+const per100 = (part: number, whole: number) => `${Math.round((part / whole) * 100)} in 100`
+
+/**
+ * The three questions a lender asks of the model, answered in plain words.
+ * Every figure comes from the held-out test set. The trade-offs (good borrowers
+ * declined, approval gaps between groups) are in the Fairness and data-scientist
+ * tabs below.
+ */
 export function ModelSummary({ metrics }: { metrics: ModelMetrics }) {
   const auc = metrics.auc_roc
-  // Positive class = approved, so a false negative is a good borrower declined.
-  const { tp, fp, tn, fn } = normalizeConfusionMatrix(metrics.confusion_matrix)
-  const tested = tp + fp + tn + fn
-  const fairness = Object.entries(metrics.fairness_metrics ?? {})
-    .filter(([, v]) => v && typeof v === 'object' && 'groups' in v)
-    .map(([name, v]) => ({ name: titleCase(name), status: fairnessStatus(v) }))
-  const allPass = fairness.every((f) => f.status === 'pass')
+  // Positive class = approved: tp = approved and repaid, fp = approved and did
+  // not repay, tn = declined and would not have repaid.
+  const { tp, fp, tn } = normalizeConfusionMatrix(metrics.confusion_matrix)
+  const approved = tp + fp
+  const defaulters = tn + fp
 
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      <SummaryCard title="Is the model accurate?" badge={auc != null ? qualityVerdict(auc) : null}>
-        {auc == null ? (
-          'No accuracy score recorded for this model.'
-        ) : (
-          <>Shown one borrower who repaid and one who did not, it ranks the safer one higher {strong(`${Math.round(auc * 100)}%`)} of the time.</>
-        )}
-      </SummaryCard>
+    <div className="space-y-2">
+      <div className="grid gap-4 md:grid-cols-3">
+        <SummaryCard title="How reliable is it?" badge={auc != null ? reliabilityVerdict(auc) : null}>
+          {auc == null ? (
+            'No reliability score recorded for this model.'
+          ) : (
+            <div className="space-y-2">
+              <BigNumber value={`${Math.round(auc * 100)} in 100`} label="times it ranks the safer borrower higher" />
+              <p>Given one borrower who repaid and one who did not, how often it rates the one who repaid as safer.</p>
+            </div>
+          )}
+        </SummaryCard>
 
-      <SummaryCard title="What mistakes does it make?">
-        {tested === 0 ? (
-          'No test results recorded for this model.'
-        ) : (
-          <>
-            <p>
-              On {n(tested)} past applications held back for testing, it got {strong(`${Math.round(((tp + tn) / tested) * 100)}%`)} right.
-            </p>
-            <ul className="mt-2 space-y-1">
-              <li>{strong(n(fn))} good borrowers wrongly declined</li>
-              <li>{strong(n(fp))} risky borrowers wrongly approved</li>
-            </ul>
-          </>
-        )}
-      </SummaryCard>
+        <SummaryCard title="When it approves">
+          {approved === 0 ? (
+            'No test results recorded for this model.'
+          ) : (
+            <div className="space-y-2">
+              <BigNumber value={per100(tp, approved)} label="approved loans are repaid" />
+              <p>Out of {n(approved)} loans it approved in testing.</p>
+            </div>
+          )}
+        </SummaryCard>
 
-      <SummaryCard
-        title="Is it fair?"
-        badge={fairness.length === 0 ? null : allPass ? { label: 'Passes', className: GOOD } : { label: 'Check', className: WEAK }}
-      >
-        {fairness.length === 0 ? (
-          'No fairness check recorded for this model.'
-        ) : (
-          <>
-            <p>Approval rates compared across groups (each group within 80% of the best-treated one):</p>
-            <ul className="mt-2 space-y-1">
-              {fairness.map((f) => (
-                <li key={f.name} className="flex justify-between gap-2">
-                  <span>{f.name}</span>
-                  <span className={STATUS[f.status].className}>{STATUS[f.status].text}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </SummaryCard>
+        <SummaryCard title="When it declines">
+          {defaulters === 0 ? (
+            'No test results recorded for this model.'
+          ) : (
+            <div className="space-y-2">
+              <BigNumber value={per100(tn, defaulters)} label="borrowers who would not repay are caught" />
+              <p>Out of {n(defaulters)} test borrowers who did not repay.</p>
+            </div>
+          )}
+        </SummaryCard>
+      </div>
+      <p className="text-xs text-muted-foreground">Trade-offs and fairness by group are in the tabs below.</p>
     </div>
   )
 }

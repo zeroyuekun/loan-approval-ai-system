@@ -331,7 +331,7 @@ export interface ModelMetrics {
   created_at: string;
 }
 
-/** Decision-input facts the "Try it" ad-hoc scoring form collects (backend: LoanApplication.DECISION_INPUT_FIELDS). */
+/** Decision-input facts the "Test an applicant" ad-hoc scoring form collects (backend: LoanApplication.DECISION_INPUT_FIELDS). */
 // Number fields are optional: the form leaves an empty input out of the
 // payload instead of sending 0, and the backend reports a missing required one.
 export interface AdhocScoreFields {
