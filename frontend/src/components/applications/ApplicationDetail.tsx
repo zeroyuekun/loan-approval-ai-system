@@ -207,6 +207,7 @@ export function ApplicationDetail({ application, email, agentRun: agentRunProp, 
           <RepaymentCalculator
             loanAmount={application.loan_amount}
             loanTermMonths={application.loan_term_months}
+            quote={decision?.quoted_rate}
           />
         </TabsContent>
 

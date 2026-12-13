@@ -159,4 +159,20 @@ describe('ApplicationDetailPage', () => {
       expect(screen.getAllByText(/25,000/).length).toBeGreaterThan(0)
     }
   })
+
+  it('refreshes on its own while the assessment runs, then shows the decision', async () => {
+    let fetches = 0
+    server.use(
+      http.get(`${API_URL}/loans/:id/`, () => {
+        fetches += 1
+        return HttpResponse.json({ ...mockLoanApplication, status: fetches === 1 ? 'processing' : 'approved' })
+      }),
+    )
+
+    renderPage()
+
+    // Exact badge labels: looser matches also hit help text such as "the approved rate".
+    await waitFor(() => expect(screen.getByText('PROCESSING')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('APPROVED')).toBeInTheDocument(), { timeout: 8000 })
+  }, 12000)
 })

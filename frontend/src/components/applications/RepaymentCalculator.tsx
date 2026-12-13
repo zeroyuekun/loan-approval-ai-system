@@ -5,12 +5,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Calculator, TrendingUp } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
+import type { QuotedRate } from '@/types'
+
+/** Shown until a rate is quoted (no decision yet, or a denial). */
+const INDICATIVE_RATE = 6.5
 
 interface RepaymentCalculatorProps {
   loanAmount?: number
   loanTermMonths?: number
-  /** Annual interest rate as a percentage (e.g. 6.5) */
-  interestRate?: number
+  /** The rate the approval email quoted; without it the estimate uses an indicative rate. */
+  quote?: QuotedRate | null
 }
 
 /**
@@ -27,65 +31,17 @@ function calculateMonthlyRepayment(principal: number, annualRate: number, months
   return (principal * monthlyRate * factor) / (factor - 1)
 }
 
-/**
- * Calculate comparison rate per National Credit Code Schedule 6.
- * Reference loan: $150,000 over 25 years (secured personal credit).
- * Comparison rate includes standard fees to give a truer cost of credit.
- */
-function calculateComparisonRate(
-  annualRate: number,
-  establishmentFee: number = 250,
-  monthlyFee: number = 10,
-): number {
-  const refPrincipal = 150000
-  const refMonths = 300 // 25 years
-  const totalBorrowed = refPrincipal - establishmentFee // net proceeds
-  const prodR = annualRate / 100 / 12 // fixed product monthly rate
-  if (prodR <= 0) return annualRate
-
-  // The scheduled repayment is FIXED at the product rate; the comparison rate is
-  // the discount rate that equates the net proceeds to the present value of those
-  // (fee-inclusive) payments. Solve for that rate via Newton-Raphson.
-  const prodFactor = Math.pow(1 + prodR, refMonths)
-  const basePayment = (refPrincipal * prodR * prodFactor) / (prodFactor - 1)
-  const totalPayment = basePayment + monthlyFee // fixed across iterations
-
-  const pvAt = (r: number): number => {
-    const factor = Math.pow(1 + r, refMonths)
-    return (totalPayment * (factor - 1)) / (r * factor)
-  }
-
-  let guess = prodR
-  for (let i = 0; i < 100; i++) {
-    const r = guess
-    if (r <= 0) { guess = 0.0001; continue }
-    const f = pvAt(r) - totalBorrowed
-    const dr = 0.00001
-    const fprime = (pvAt(r + dr) - totalBorrowed - f) / dr
-    if (!Number.isFinite(fprime) || Math.abs(fprime) < 1e-12) break
-    const next = r - f / fprime
-    if (!Number.isFinite(next)) break
-    guess = next
-    if (Math.abs(f) < 0.01) break
-  }
-
-  const result = guess * 12 * 100 // convert back to annual percentage
-  // A fee-inclusive comparison rate is always at or above the product rate.
-  // Guard against any non-convergent/overflow case so it can never render NaN.
-  if (!Number.isFinite(result) || result < annualRate || result > annualRate + 5) {
-    return annualRate
-  }
-  return result
-}
-
 export function RepaymentCalculator({
   loanAmount = 300000,
   loanTermMonths = 360,
-  interestRate = 6.5,
+  quote,
 }: RepaymentCalculatorProps) {
   const [stressBuffer, setStressBuffer] = useState(0)
 
+  const interestRate = quote?.interest_rate ?? INDICATIVE_RATE
   const effectiveRate = interestRate + stressBuffer
+  // The quoted comparison rate is for the quoted rate only, not a stressed one.
+  const comparison = stressBuffer === 0 ? quote : null
 
   const results = useMemo(() => {
     const monthly = calculateMonthlyRepayment(loanAmount, effectiveRate, loanTermMonths)
@@ -101,11 +57,6 @@ export function RepaymentCalculator({
   }, [loanAmount, interestRate, loanTermMonths])
 
   const stressIncrease = results.monthly - baseResults.monthly
-
-  const comparisonRate = useMemo(
-    () => calculateComparisonRate(effectiveRate),
-    [effectiveRate],
-  )
 
   return (
     <Card>
@@ -126,11 +77,13 @@ export function RepaymentCalculator({
             <p className="font-semibold text-sm">{loanTermMonths} months</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Rate</p>
+            <p className="text-xs text-muted-foreground">{quote ? 'Rate' : 'Indicative rate'}</p>
             <p className="font-semibold text-sm">{effectiveRate.toFixed(2)}% p.a.</p>
-            <p className="text-xs text-muted-foreground">
-              Comparison {comparisonRate.toFixed(2)}% p.a.*
-            </p>
+            {comparison && (
+              <p className="text-xs text-muted-foreground">
+                Comparison {comparison.comparison_rate.toFixed(2)}% p.a.*
+              </p>
+            )}
           </div>
         </div>
 
@@ -190,13 +143,14 @@ export function RepaymentCalculator({
           repayments may vary based on the approved rate, fees, and loan structure. Figures
           assume principal and interest repayments over the full loan term.
         </p>
-        <p className="text-[11px] text-muted-foreground leading-relaxed">
-          *Comparison rate calculated on a $150,000 secured loan over 25 years per
-          National Credit Code Schedule 6. Includes estimated fees. WARNING: This
-          comparison rate applies only to the example given. Different loan amounts and
-          terms will result in different comparison rates. Costs such as redraw fees and
-          early repayment costs are not included.
-        </p>
+        {comparison && (
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            *Comparison rate calculated on a {comparison.comparison_benchmark}. WARNING: This
+            comparison rate applies only to the example given. Different loan amounts and
+            terms will result in different comparison rates. Costs such as redraw fees and
+            early repayment costs are not included.
+          </p>
+        )}
       </CardContent>
     </Card>
   )

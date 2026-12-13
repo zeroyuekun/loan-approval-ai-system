@@ -268,11 +268,20 @@ export interface DecisionReview {
   resolved_at: string | null
 }
 
+/** The rate the approval email quotes; percentages, e.g. 9.5. */
+export interface QuotedRate {
+  interest_rate: number;
+  comparison_rate: number;
+  comparison_benchmark: string;
+}
+
 export interface LoanDecision {
   id: string;
   decision: 'approved' | 'denied';
   confidence: number;
   risk_score: number | null;
+  /** Staff view only; null unless the decision is an approval. */
+  quoted_rate?: QuotedRate | null;
   feature_importances: Record<string, number> | Array<{ feature: string; importance: number }>;
   shap_values?: Record<string, number>;
   counterfactuals?: Array<{ changes: Record<string, number>; statement: string }>;

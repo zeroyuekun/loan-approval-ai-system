@@ -16,6 +16,7 @@ from .models import AuditLog, Complaint, DecisionReview, FraudCheck, LoanApplica
 class LoanDecisionSerializer(serializers.ModelSerializer):
     model_version = serializers.SerializerMethodField()
     model_version_name = serializers.SerializerMethodField()
+    quoted_rate = serializers.SerializerMethodField()
 
     class Meta:
         model = LoanDecision
@@ -30,9 +31,29 @@ class LoanDecisionSerializer(serializers.ModelSerializer):
             "decision_waterfall",
             "model_version",
             "model_version_name",
+            "quoted_rate",
             "reasoning",
             "created_at",
         )
+
+    def get_quoted_rate(self, obj):
+        """The rate the approval email quotes, so staff screens show the same figure.
+
+        None unless approved, and None on list pages, which do not show it and
+        would otherwise price every row.
+        """
+        view = self.context.get("view")
+        if obj.decision != "approved" or getattr(view, "action", None) == "list":
+            return None
+        # Imported here: email_engine imports loan models at load time.
+        from apps.email_engine.services.pricing import calculate_loan_pricing
+
+        pricing = calculate_loan_pricing(obj.application)
+        return {
+            "interest_rate": pricing["interest_rate_number"],
+            "comparison_rate": pricing["comparison_rate_number"],
+            "comparison_benchmark": pricing["comparison_benchmark"],
+        }
 
     def get_model_version(self, obj):
         """Return the model version ID as a string for backward compatibility."""
