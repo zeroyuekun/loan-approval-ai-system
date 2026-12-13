@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { loansApi, type LoanPayload } from '@/lib/api'
+import { applicationPollInterval } from '@/lib/polling'
 import { LoanApplication, PaginatedResponse } from '@/types'
 
 // The loans endpoints answer by role: staff get LoanApplication, customers get
@@ -16,10 +17,8 @@ export function useApplications<T = LoanApplication>(params?: Record<string, any
   })
 }
 
-export function useApplication<T = LoanApplication>(
-  id: string,
-  options?: { refetchInterval?: number | false | ((query: { state: { data?: T } }) => number | false) },
-) {
+/** One application; re-fetches on its own while the assessment is under way. */
+export function useApplication<T extends { status: string } = LoanApplication>(id: string) {
   return useQuery<T>({
     queryKey: ['application', id],
     queryFn: async () => {
@@ -27,7 +26,7 @@ export function useApplication<T = LoanApplication>(
       return data
     },
     enabled: !!id,
-    refetchInterval: options?.refetchInterval,
+    refetchInterval: (query) => applicationPollInterval(query.state.data?.status),
   })
 }
 

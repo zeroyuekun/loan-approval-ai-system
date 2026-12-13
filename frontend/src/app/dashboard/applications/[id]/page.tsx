@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useApplication } from '@/hooks/useApplications'
 import { invalidateRunQueries } from '@/hooks/useAgentStatus'
 import { useAuth } from '@/lib/auth'
+import { isAssessmentInFlight } from '@/lib/utils'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { emailApi, loansApi } from '@/lib/api'
 import { ApplicationDetail } from '@/components/applications/ApplicationDetail'
@@ -22,6 +23,19 @@ export default function ApplicationDetailPage() {
   const isAdmin = user?.role === 'admin'
 
   const { data: application, isLoading: appLoading, isError, error } = useApplication(id)
+
+  // When the assessment finishes, fetch the email and workflow it produced
+  // (the application itself was just re-fetched, so it is not invalidated).
+  const status = application?.status
+  const previousStatus = useRef(status)
+  useEffect(() => {
+    const before = previousStatus.current
+    previousStatus.current = status
+    if (before && status && isAssessmentInFlight(before) && !isAssessmentInFlight(status)) {
+      queryClient.invalidateQueries({ queryKey: ['agentRun', id] })
+      queryClient.invalidateQueries({ queryKey: ['email', id] })
+    }
+  }, [status, id, queryClient])
 
   const { data: email, isError: emailError, error: emailQueryError } = useQuery<GeneratedEmail>({
     queryKey: ['email', id],

@@ -179,10 +179,16 @@ class LoanApplication(SoftDeleteModel):
     )
     credit_score = models.IntegerField(validators=[MinValueValidator(0), MaxValueValidator(1200)], db_index=True)
     loan_amount = models.DecimalField(
-        max_digits=12, decimal_places=2, validators=[MinValueValidator(0), MaxValueValidator(5_000_000)], db_index=True
+        max_digits=12, decimal_places=2, validators=[MinValueValidator(1), MaxValueValidator(5_000_000)], db_index=True
     )
     loan_term_months = models.IntegerField(default=36, validators=[MinValueValidator(1), MaxValueValidator(600)])
-    debt_to_income = models.DecimalField(max_digits=6, decimal_places=2, help_text="DTI ratio (e.g. 4.5 = 4.5x income)")
+    # Bounds match the application form (0-15x income).
+    debt_to_income = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(15)],
+        help_text="DTI ratio (e.g. 4.5 = 4.5x income)",
+    )
     employment_length = models.IntegerField(help_text="Years of employment", validators=[MinValueValidator(0)])
 
     # Australian lending fields
