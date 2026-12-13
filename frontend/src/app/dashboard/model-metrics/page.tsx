@@ -130,12 +130,12 @@ export default function ModelMetricsPage() {
 
       <ModelSummary metrics={metrics} />
 
-      {/* Officers come here to test an application, so "Try it" opens first. */}
+      {/* Officers come here to test an application, so "Test an applicant" opens first. */}
       <Tabs defaultValue={canScore ? 'try-it' : 'fairness'}>
         <TabsList className="flex-wrap">
-          {canScore && <TabsTrigger value="try-it">Try it</TabsTrigger>}
+          {canScore && <TabsTrigger value="try-it">Test an applicant</TabsTrigger>}
           <TabsTrigger value="fairness">Fairness by group</TabsTrigger>
-          {isAdmin && <TabsTrigger value="technical">For data scientists</TabsTrigger>}
+          {isAdmin && <TabsTrigger value="technical">Technical details</TabsTrigger>}
         </TabsList>
 
         {canScore && <TabsContent value="try-it"><TryItTab /></TabsContent>}

@@ -148,7 +148,7 @@ export function TryItTab() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Try it</CardTitle>
+          <CardTitle>Test an applicant</CardTitle>
           <CardDescription>
             Score one applicant&apos;s facts against the active model. Nothing is saved — this is a quick
             what-if check, not a real application.
